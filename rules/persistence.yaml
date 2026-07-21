@@ -1,0 +1,216 @@
+- id: persistence_scheduled_task
+  name: "New Scheduled Task Created"
+  description: "A new Windows scheduled task was created. Attackers use scheduled tasks for persistence and to execute payloads at specified intervals."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [persistence, scheduled_task, windows]
+  mitre:
+    tactic: "TA0003"
+    technique: "Scheduled Task/Job"
+    technique_id: "T1053"
+  conditions:
+    all:
+      - field: event_type
+        operator: in_list
+        value: ["process_creation", "system"]
+      - field: event_id
+        operator: in_list
+        value: ["4698", "4702"]
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1053/005/"
+  false_positive: "Legitimate software installation creating scheduled tasks, Group Policy updates"
+  actions:
+    - "Review scheduled task command and arguments"
+    - "Verify task creator is authorized"
+    - "Check task trigger conditions"
+
+- id: persistence_registry_run_key
+  name: "Registry Run Key Added"
+  description: "A new entry was added to the Windows Run or RunOnce registry key, a common persistence mechanism used by malware."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [persistence, registry, windows]
+  mitre:
+    tactic: "TA0003"
+    technique: "Boot or Logon Autostart Execution"
+    technique_id: "T1547/001"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "registry_modification"
+      - field: metadata.registry_key
+        operator: regex
+        value: "(?i)(\\\\CurrentVersion\\\\Run(?:Once)?|\\\\CurrentVersion\\\\RunServices(?:Once)?|\\\\CurrentVersion\\\\Explorer\\\\Shell Folders)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1547/001/"
+  false_positive: "Legitimate software adding startup entries, user-installed applications"
+  actions:
+    - "Review registry entry value"
+    - "Verify associated executable hash"
+    - "Check for file existence"
+
+- id: persistence_new_service
+  name: "New Service Installed"
+  description: "A new Windows service was registered on the system. Attackers install services for persistence and privilege escalation."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [persistence, service, windows]
+  mitre:
+    tactic: "TA0003"
+    technique: "System Service Installer"
+    technique_id: "T1543/003"
+  conditions:
+    all:
+      - field: event_type
+        operator: in_list
+        value: ["process_creation", "system"]
+      - field: event_id
+        operator: equals
+        value: "4697"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1543/003/"
+  false_positive: "Software installation, Windows Update, driver installation"
+  actions:
+    - "Review service name, path, and account"
+    - "Verify binary signature"
+    - "Check for suspicious service configuration"
+
+- id: persistence_startup_folder
+  name: "Startup Folder Modification"
+  description: "A new file was placed in the Windows startup folder. This is a well-known persistence mechanism that executes programs at user logon."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [persistence, startup, windows]
+  mitre:
+    tactic: "TA0003"
+    technique: "Boot or Logon Autostart Execution"
+    technique_id: "T1547/001"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "file_creation"
+      - field: metadata.file_path
+        operator: regex
+        value: "(?i)(C:\\\\Users\\\\.*\\\\Start Menu\\\\Programs\\\\Startup|C:\\\\ProgramData\\\\Microsoft\\\\Windows\\\\Start Menu\\\\Programs\\\\Startup)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1547/001/"
+  false_positive: "User placing legitimate shortcuts in startup folder"
+  actions:
+    - "Identify file placed in startup"
+    - "Verify file is legitimate"
+    - "Check for additional persistence"
+
+- id: persistence_ssh_authorized_keys
+  name: "SSH Authorized Keys Modified"
+  description: "The SSH authorized_keys file was modified. Attackers add their public keys to maintain persistent SSH access."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [persistence, ssh, linux, authorized_keys]
+  mitre:
+    tactic: "TA0003"
+    technique: "SSH Authorized Keys"
+    technique_id: "T1098/004"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "file_modification"
+      - field: metadata.file_path
+        operator: regex
+        value: "(?i)(\\.ssh/authorized_keys|\\.ssh/authorized_keys2)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1098/004/"
+  false_positive: "System administrator adding authorized keys, configuration management tools"
+  actions:
+    - "Review new SSH keys added"
+    - "Verify key ownership"
+    - "Check for additional unauthorized keys"
+
+- id: persistence_cron_job
+  name: "New Cron Job Added"
+  description: "A new cron job was added to the system. Attackers use cron jobs for scheduled execution of malicious payloads."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [persistence, cron, linux]
+  mitre:
+    tactic: "TA0003"
+    technique: "Scheduled Task/Job"
+    technique_id: "T1053/003"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "file_modification"
+      - field: metadata.file_path
+        operator: regex
+        value: "(?i)(/etc/crontab|/var/spool/cron/|/etc/cron\\.d/)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1053/003/"
+  false_positive: "System updates adding cron jobs, administrator maintenance tasks"
+  actions:
+    - "Review cron job command and schedule"
+    - "Verify cron job author"
+
+- id: persistence_wmi_event_subscription
+  name: "WMI Event Subscription"
+  description: "A new permanent WMI event subscription was created. This is a stealthy persistence mechanism that survives reboots and does not require files on disk."
+  severity: critical
+  type: threshold
+  enabled: true
+  tags: [persistence, wmi, windows]
+  mitre:
+    tactic: "TA0003"
+    technique: "Windows Management Instrumentation Event Subscription"
+    technique_id: "T1546/003"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(Register-WmiEvent|Set-WmiInstance.*-class\\s+__EventFilter|Set-WmiInstance.*-class\\s+__EventConsumer|Set-WmiInstance.*-class\\s+__FilterToConsumerBinding|Get-WmiObject.*__EventFilter|Get-WmiObject.*__EventConsumer)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1546/003/"
+  false_positive: "Legitimate WMI monitoring tools, SCCM agents"
+  actions:
+    - "Alert SOC team"
+    - "Review WMI subscription details"
+    - "Remove malicious subscription"
+    - "Full system investigation"

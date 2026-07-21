@@ -1,0 +1,202 @@
+- id: lateral_psexec
+  name: "PsExec Execution"
+  description: "Remote service creation or PsExec-style execution detected. PsExec is commonly used for lateral movement in Windows environments."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [lateral_movement, psexec, windows, remote_service]
+  mitre:
+    tactic: "TA0008"
+    technique: "Lateral Movement"
+    technique_id: "T1021"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_name
+        operator: regex
+        value: "(?i)(psexesvc\\.exe|PSEXESVC)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1021/"
+    - "https://attack.mitre.org/techniques/T1569/002/"
+  false_positive: "Legitimate IT administration using PsExec, SCCM remote management"
+  actions:
+    - "Alert SOC team"
+    - "Verify source and target hosts"
+    - "Check for compromise on source host"
+
+- id: lateral_wmi
+  name: "WMI Lateral Movement"
+  description: "Remote process creation via WMI detected. WMI is commonly abused for lateral movement without dropping files on disk."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [lateral_movement, wmi, windows, remote_execution]
+  mitre:
+    tactic: "TA0008"
+    technique: "Windows Management Instrumentation"
+    technique_id: "T1047"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(wmic\\s+/node:|winrm\\s+invoke|Invoke-WmiMethod|Get-WmiObject.*-computer|Set-WmiInstance.*-computer|New-CimInstance.*-computer)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1047/"
+  false_positive: "Legitimate WMI-based monitoring tools, SCCM configuration management"
+  actions:
+    - "Alert SOC team"
+    - "Investigate source of WMI connection"
+    - "Review WMI event subscriptions"
+
+- id: lateral_ssh_movement
+  name: "SSH Lateral Movement"
+  description: "SSH connection from a host already flagged as compromised to another internal host, indicating lateral movement."
+  severity: medium
+  type: correlation
+  enabled: true
+  tags: [lateral_movement, ssh, linux]
+  mitre:
+    tactic: "TA0008"
+    technique: "Remote Services"
+    technique_id: "T1021/004"
+  conditions:
+    - event_type: "network_connection"
+      conditions:
+        - field: metadata.protocol
+          operator: equals
+          value: "tcp"
+        - field: metadata.destination_port
+          operator: equals
+          value: "22"
+    - event_type: "alert"
+      conditions:
+        - field: severity
+          operator: in_list
+          value: ["critical", "high"]
+  correlation:
+    link_field: source_ip
+    min_events: 2
+    window_seconds: 600
+    required_event_types: ["network_connection"]
+  references:
+    - "https://attack.mitre.org/techniques/T1021/004/"
+  false_positive: "Authorized jump hosts, bastion servers used for administration"
+  actions:
+    - "Verify legitimacy of SSH session"
+    - "Check for compromise on jump host"
+
+- id: lateral_pass_the_hash
+  name: "Pass-the-Hash Indicators"
+  description: "NTLM authentication patterns consistent with Pass-the-Hash attack detected. Attacker relayed stolen NTLM hashes for authentication."
+  severity: critical
+  type: threshold
+  enabled: true
+  tags: [lateral_movement, pass_the_hash, ntlm, windows]
+  mitre:
+    tactic: "TA0008"
+    technique: "Pass the Hash"
+    technique_id: "T1550/002"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "authentication"
+      - field: metadata.logon_type
+        operator: in_list
+        value: ["3", "9", "10"]
+      - field: metadata.auth_package
+        operator: equals
+        value: "NTLM"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1550/002/"
+    - "https://attack.mitre.org/techniques/T1550/003/"
+  false_positive: "Legacy applications requiring NTLM authentication, cross-domain trusts"
+  actions:
+    - "Block source IP immediately"
+    - "Force NTLMv2 enforcement"
+    - "Investigate credential theft"
+    - "Full domain compromise assessment"
+
+- id: lateral_rdp_jump
+  name: "RDP Jump Chain"
+  description: "RDP connection chain of 3 or more hops detected, indicating multi-hop lateral movement through compromised hosts."
+  severity: high
+  type: correlation
+  enabled: true
+  tags: [lateral_movement, rdp, chain, windows]
+  mitre:
+    tactic: "TA0008"
+    technique: "Remote Desktop Protocol"
+    technique_id: "T1021/001"
+  conditions:
+    - event_type: "authentication"
+      conditions:
+        - field: metadata.logon_type
+          operator: equals
+          value: "10"
+        - field: metadata.auth_status
+          operator: equals
+          value: "success"
+  correlation:
+    link_field: user_name
+    min_events: 3
+    window_seconds: 1800
+    required_event_types: ["authentication"]
+  references:
+    - "https://attack.mitre.org/techniques/T1021/001/"
+  false_positive: "Legitimate admin workflows involving multiple hops, Citrix environments"
+  actions:
+    - "Map the full RDP chain"
+    - "Identify initial compromised host"
+    - "Reset credentials for affected accounts"
+
+- id: lateral_smb
+  name: "SMB Lateral Connection"
+  description: "SMB connection to a new internal host that was not previously connected to, potentially indicating lateral movement via file share access."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [lateral_movement, smb, windows, network]
+  mitre:
+    tactic: "TA0008"
+    technique: "SMB/Windows Admin Shares"
+    technique_id: "T1021/002"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network_connection"
+      - field: metadata.destination_port
+        operator: in_list
+        value: ["445", "139"]
+      - field: metadata.protocol
+        operator: equals
+        value: "tcp"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1021/002/"
+    - "https://attack.mitre.org/techniques/T1570/"
+  false_positive: "File server access, group policy distribution, printer connections"
+  actions:
+    - "Verify SMB connection is authorized"
+    - "Check for suspicious file operations on target"

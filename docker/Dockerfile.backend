@@ -1,0 +1,59 @@
+# =============================================================================
+# LiteSOC Backend - Multi-stage Docker Build
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Stage 1: Builder - install Python dependencies
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS builder
+
+WORKDIR /app
+
+# Install system dependencies needed for building Python packages
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        gcc \
+        libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy only requirements first to leverage Docker layer caching
+COPY backend/requirements.txt .
+
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# ---------------------------------------------------------------------------
+# Stage 2: Runtime - minimal production image
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS runtime
+
+# Install runtime system dependencies
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        libpq5 \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy installed Python packages from builder stage
+COPY --from=builder /install /usr/local
+
+# Create non-root user
+RUN groupadd -r litesoc && useradd -r -g litesoc -d /app -s /sbin/nologin litesoc
+
+WORKDIR /app
+
+# Copy application code
+COPY backend/ ./backend/
+COPY alembic/ ./alembic/
+COPY alembic.ini ./
+
+# Set ownership to non-root user
+RUN chown -R litesoc:litesoc /app
+
+USER litesoc
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=15s \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,183 @@
+- id: discovery_network_scan
+  name: "Network Port Scan"
+  description: "Internal host scanning more than 20 different ports on target systems within 1 minute, indicating network reconnaissance."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [discovery, reconnaissance, scanning]
+  mitre:
+    tactic: "TA0007"
+    technique: "Network Service Discovery"
+    technique_id: "T1046"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network_connection"
+      - field: metadata.protocol
+        operator: equals
+        value: "tcp"
+  threshold:
+    count: 20
+    window_seconds: 60
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1046/"
+  false_positive: "Network monitoring tools, vulnerability scanners (Nessus, Qualys), load balancer probes"
+  actions:
+    - "Alert SOC team"
+    - "Verify scanning source is authorized"
+    - "Check for follow-up exploitation attempts"
+
+- id: discovery_ad_enumeration
+  name: "Active Directory Enumeration"
+  description: "Bulk LDAP queries detected indicating Active Directory enumeration. Attackers enumerate users, groups, and policies."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [discovery, active_directory, ldap, enumeration]
+  mitre:
+    tactic: "TA0007"
+    technique: "Domain Account Discovery"
+    technique_id: "T1087/002"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network_connection"
+      - field: metadata.destination_port
+        operator: in_list
+        value: ["389", "636", "3268", "3269"]
+  threshold:
+    count: 50
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1087/002/"
+    - "https://attack.mitre.org/techniques/T1018/"
+  false_positive: "AD management tools, Group Policy processing, Exchange autodiscover"
+  actions:
+    - "Alert SOC team"
+    - "Review LDAP query content if available"
+    - "Check for related enumeration activity"
+
+- id: discovery_system_info
+  name: "System Information Discovery"
+  description: "Execution of system information gathering commands (systeminfo, wmic, hostname). Attackers profile compromised systems."
+  severity: low
+  type: threshold
+  enabled: true
+  tags: [discovery, system_info, enumeration]
+  mitre:
+    tactic: "TA0007"
+    technique: "System Information Discovery"
+    technique_id: "T1082"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(systeminfo|wmic\\s+(os|cpu|memorychip|diskdrive|bios|csproduct|computersystem|nicconfig)|hostname\\.exe|ipconfig\\s+/all|ip\\s+addr|ifconfig|uname\\s+-a|cat\\s+/etc/os-release)"
+  threshold:
+    count: 3
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1082/"
+  false_positive: "IT inventory tools, system administrators checking configurations"
+  actions:
+    - "Review context of command execution"
+    - "Check for related discovery activity"
+
+- id: discovery_account_enum
+  name: "Account Enumeration"
+  description: "Execution of account enumeration commands (net user, net group, whoami). Attackers enumerate local and domain accounts."
+  severity: low
+  type: threshold
+  enabled: true
+  tags: [discovery, accounts, enumeration]
+  mitre:
+    tactic: "TA0007"
+    technique: "Account Discovery"
+    technique_id: "T1087"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(net\\s+(user|group|localgroup)|whoami\\s+/all|whoami\\s+/priv|id\\s+|groups?\\s+|getent\\s+(passwd|group)|dscl\\s+\\.\\+list)"
+  threshold:
+    count: 3
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1087/"
+    - "https://attack.mitre.org/techniques/T1087/001/"
+    - "https://attack.mitre.org/techniques/T1087/002/"
+  false_positive: "System administrators, user management scripts"
+  actions:
+    - "Review command context and user"
+
+- id: discovery_share_enum
+  name: "Share Enumeration"
+  description: "Execution of share enumeration commands (net share, smbclient). Attackers map network shares for lateral movement."
+  severity: low
+  type: threshold
+  enabled: true
+  tags: [discovery, smb, shares, enumeration]
+  mitre:
+    tactic: "TA0007"
+    technique: "Network Share Discovery"
+    technique_id: "T1135"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(net\\s+share|net\\s+view|smbclient\\s+-L|smbtree|enum4linux|nltest\\s+/dclist|nltest\\s+/domain_trusts|wmic\\s+share)"
+  threshold:
+    count: 2
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1135/"
+  false_positive: "IT administrators auditing share permissions, network inventory tools"
+  actions:
+    - "Review enumeration context"
+    - "Check for related lateral movement"
+
+- id: discovery_recon_commands
+  name: "Reconnaissance Command Sequence"
+  description: "Multiple reconnaissance commands (whoami, systeminfo, ipconfig) executed in sequence, indicating systematic system profiling."
+  severity: low
+  type: correlation
+  enabled: true
+  tags: [discovery, recon, profiling]
+  mitre:
+    tactic: "TA0007"
+    technique: "System Information Discovery"
+    technique_id: "T1082"
+  conditions:
+    - event_type: "process_creation"
+      conditions:
+        - field: metadata.process_command_line
+          operator: regex
+          value: "(?i)(whoami|systeminfo|ipconfig|hostname|tasklist|net\\s+user|net\\s+group|net\\s+localgroup|net\\s+share|arp\\s+-a|route\\s+print|nltest|systeminfo|cat\\s+/etc/passwd|uname\\s+-a|ifconfig|id\\s+)"
+  correlation:
+    link_field: hostname
+    min_events: 4
+    window_seconds: 600
+    required_event_types: ["process_creation"]
+  references:
+    - "https://attack.mitre.org/techniques/T1082/"
+    - "https://attack.mitre.org/techniques/T1016/"
+  false_positive: "Automated system profiling by IT tools, first-login scripts"
+  actions:
+    - "Alert SOC team"
+    - "Check for preceding compromise indicators"

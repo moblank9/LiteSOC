@@ -1,0 +1,160 @@
+- id: brute_force_ssh
+  name: "SSH Brute Force"
+  description: "More than 5 failed SSH login attempts from the same source IP within 5 minutes indicates a brute force attack against SSH services."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [brute_force, ssh, authentication]
+  mitre:
+    tactic: "TA0006"
+    technique: "Brute Force"
+    technique_id: "T1110"
+  conditions:
+    - field: event_type
+      operator: equals
+      value: "authentication"
+    - field: metadata.auth_status
+      operator: equals
+      value: "failure"
+    - field: metadata.auth_method
+      operator: equals
+      value: "password"
+  threshold:
+    count: 5
+    window_seconds: 300
+    group_by: source_ip
+    escalate_severity: critical
+  references:
+    - "https://attack.mitre.org/techniques/T1110/"
+  false_positive: "Legitimate users forgetting passwords, automated systems with expired credentials"
+  actions:
+    - "Block source IP at firewall"
+    - "Notify SOC team"
+    - "Lock affected accounts temporarily"
+
+- id: brute_force_rdp
+  name: "RDP Brute Force"
+  description: "More than 10 failed RDP login attempts from the same source IP within 5 minutes indicates a targeted brute force against Windows Remote Desktop."
+  severity: critical
+  type: threshold
+  enabled: true
+  tags: [brute_force, rdp, windows, authentication]
+  mitre:
+    tactic: "TA0006"
+    technique: "Brute Force"
+    technique_id: "T1110"
+  conditions:
+    - field: event_type
+      operator: equals
+      value: "authentication"
+    - field: metadata.auth_status
+      operator: equals
+      value: "failure"
+    - field: metadata.logon_type
+      operator: equals
+      value: "10"
+  threshold:
+    count: 10
+    window_seconds: 300
+    group_by: source_ip
+    escalate_severity: critical
+  references:
+    - "https://attack.mitre.org/techniques/T1110/001/"
+  false_positive: "RDP gateway misconfiguration, automated deployment scripts with wrong credentials"
+  actions:
+    - "Block source IP immediately"
+    - "Disable targeted RDP accounts"
+    - "Alert SOC team"
+    - "Enable NLA enforcement"
+
+- id: brute_force_web_login
+  name: "Web Login Brute Force"
+  description: "More than 20 failed web login attempts from the same IP within 10 minutes indicates a brute force attack against web application authentication."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [brute_force, web, authentication]
+  mitre:
+    tactic: "TA0006"
+    technique: "Brute Force"
+    technique_id: "T1110"
+  conditions:
+    - field: event_type
+      operator: equals
+      value: "authentication"
+    - field: metadata.auth_status
+      operator: equals
+      value: "failure"
+    - field: metadata.method
+      operator: in_list
+      value: ["POST"]
+  threshold:
+    count: 20
+    window_seconds: 600
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1110/001/"
+  false_positive: "Users with expired passwords, SSO token refresh failures, automated scanners"
+  actions:
+    - "Rate limit source IP"
+    - "Notify web application owner"
+
+- id: brute_force_generic
+  name: "Generic Brute Force"
+  description: "More than 15 failed authentication attempts from the same IP within 5 minutes across any authentication mechanism."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [brute_force, authentication]
+  mitre:
+    tactic: "TA0006"
+    technique: "Brute Force"
+    technique_id: "T1110"
+  conditions:
+    - field: event_type
+      operator: equals
+      value: "authentication"
+    - field: metadata.auth_status
+      operator: equals
+      value: "failure"
+  threshold:
+    count: 15
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1110/"
+  false_positive: "Distributed service with shared IP, misconfigured service account"
+  actions:
+    - "Investigate source IP"
+    - "Check for compromised credentials"
+
+- id: password_spray
+  name: "Password Spray Attack"
+  description: "More than 5 different user accounts failed authentication from the same source IP within 2 minutes, indicating a password spray attack."
+  severity: critical
+  type: threshold
+  enabled: true
+  tags: [brute_force, password_spray, authentication]
+  mitre:
+    tactic: "TA0006"
+    technique: "Password Spraying"
+    technique_id: "T1110/003"
+  conditions:
+    - field: event_type
+      operator: equals
+      value: "authentication"
+    - field: metadata.auth_status
+      operator: equals
+      value: "failure"
+  threshold:
+    count: 5
+    window_seconds: 120
+    group_by: source_ip
+    escalate_severity: critical
+  references:
+    - "https://attack.mitre.org/techniques/T1110/003/"
+  false_positive: "Shared workstation with cached credentials from previous users"
+  actions:
+    - "Block source IP"
+    - "Force password reset for targeted accounts"
+    - "Alert SOC team immediately"

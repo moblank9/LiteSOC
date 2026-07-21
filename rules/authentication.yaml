@@ -1,0 +1,216 @@
+- id: auth_new_country
+  name: "Login from New Country"
+  description: "Login from a geographically impossible or previously unseen country, potentially indicating account compromise or unauthorized access."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [authentication, geo, impossible_travel]
+  mitre:
+    tactic: "TA0001"
+    technique: "Valid Accounts"
+    technique_id: "T1078"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "authentication"
+      - field: metadata.auth_status
+        operator: equals
+        value: "success"
+      - field: metadata.new_country
+        operator: equals
+        value: "true"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: user_name
+  references:
+    - "https://attack.mitre.org/techniques/T1078/"
+    - "https://attack.mitre.org/techniques/T1078/001/"
+  false_positive: "Employees traveling, VPN connections from different countries, cloud-hosted services"
+  actions:
+    - "Alert SOC team"
+    - "Verify login with user"
+    - "Check for concurrent sessions"
+    - "Review recent account activity"
+
+- id: auth_after_hours
+  name: "Login Outside Business Hours"
+  description: "Authentication event occurred outside normal business hours (8AM-6PM), which may indicate unauthorized access."
+  severity: low
+  type: threshold
+  enabled: true
+  tags: [authentication, after_hours, anomaly]
+  mitre:
+    tactic: "TA0001"
+    technique: "Valid Accounts"
+    technique_id: "T1078"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "authentication"
+      - field: metadata.auth_status
+        operator: equals
+        value: "success"
+      - field: metadata.hour_of_day
+        operator: regex
+        value: "^(0[0-7]|1[8-9]|2[0-3])$"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: user_name
+  references:
+    - "https://attack.mitre.org/techniques/T1078/"
+  false_positive: "Shift workers, on-call staff, remote workers in different time zones"
+  actions:
+    - "Log for review"
+    - "Check if user has after-hours access pattern"
+    - "Verify account activity"
+
+- id: auth_fail_then_success
+  name: "Failed Then Successful Login"
+  description: "3 or more failed login attempts followed by a successful login from the same IP, potentially indicating brute force success."
+  severity: medium
+  type: correlation
+  enabled: true
+  tags: [authentication, brute_force, suspicious_pattern]
+  mitre:
+    tactic: "TA0006"
+    technique: "Brute Force"
+    technique_id: "T1110"
+  conditions:
+    - event_type: "authentication"
+      conditions:
+        - field: metadata.auth_status
+          operator: equals
+          value: "failure"
+    - event_type: "authentication"
+      conditions:
+        - field: metadata.auth_status
+          operator: equals
+          value: "success"
+  correlation:
+    link_field: source_ip
+    min_events: 4
+    window_seconds: 300
+    required_event_types: ["authentication"]
+  references:
+    - "https://attack.mitre.org/techniques/T1110/"
+  false_positive: "User forgetting password then remembering, SSO token refresh, cached credentials"
+  actions:
+    - "Alert SOC team"
+    - "Review account for compromise"
+    - "Force password reset if suspicious"
+    - "Check for data access by account"
+
+- id: auth_admin_anomaly
+  name: "Admin Login Anomaly"
+  description: "Administrator account logged in from an unusual or previously unseen IP address, potentially indicating privilege escalation or account compromise."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [authentication, admin, anomaly, privileged]
+  mitre:
+    tactic: "TA0001"
+    technique: "Valid Accounts"
+    technique_id: "T1078/002"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "authentication"
+      - field: metadata.auth_status
+        operator: equals
+        value: "success"
+      - field: user_name
+        operator: regex
+        value: "(?i)(administrator|admin|root|sysadmin|domain.admins)"
+      - field: metadata.new_source_ip
+        operator: equals
+        value: "true"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: user_name
+  references:
+    - "https://attack.mitre.org/techniques/T1078/002/"
+  false_positive: "Admin connecting from new workstation, remote office, or VPN endpoint"
+  actions:
+    - "Alert SOC team immediately"
+    - "Verify admin login is legitimate"
+    - "Review admin account activity"
+    - "Check for lateral movement"
+
+- id: auth_service_interactive
+  name: "Service Account Interactive Logon"
+  description: "A service account was used for interactive login. Service accounts should only authenticate as background services."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [authentication, service_account, interactive, anomaly]
+  mitre:
+    tactic: "TA0001"
+    technique: "Valid Accounts"
+    technique_id: "T1078/004"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "authentication"
+      - field: metadata.auth_status
+        operator: equals
+        value: "success"
+      - field: metadata.logon_type
+        operator: in_list
+        value: ["2", "10", "11"]
+      - field: user_name
+        operator: regex
+        value: "(?i)(svc_|service_|sql_|backup_|monitor_|app_)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: user_name
+  references:
+    - "https://attack.mitre.org/techniques/T1078/004/"
+  false_positive: "Service account used for scheduled tasks requiring interactive logon, RDP for maintenance"
+  actions:
+    - "Alert SOC team"
+    - "Verify interactive logon is authorized"
+    - "Review service account permissions"
+    - "Check for credential compromise"
+
+- id: auth_concurrent_sessions
+  name: "Concurrent Sessions Detected"
+  description: "The same user account is logged in from 2 or more different locations simultaneously, potentially indicating credential sharing or account compromise."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [authentication, concurrent, sessions, impossible]
+  mitre:
+    tactic: "TA0001"
+    technique: "Valid Accounts"
+    technique_id: "T1078"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "authentication"
+      - field: metadata.auth_status
+        operator: equals
+        value: "success"
+      - field: metadata.concurrent_sessions
+        operator: gte
+        value: "2"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: user_name
+  references:
+    - "https://attack.mitre.org/techniques/T1078/"
+  false_positive: "User with multiple devices, workstation + mobile phone, RDP session left open"
+  actions:
+    - "Alert SOC team"
+    - "Verify session locations are legitimate"
+    - "Review for impossible travel"
+    - "Check for credential sharing policy violation"

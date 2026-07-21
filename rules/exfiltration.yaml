@@ -1,0 +1,160 @@
+- id: exfil_large_upload
+  name: "Large Data Upload"
+  description: "More than 100MB of data uploaded to an external IP address within a short window, potentially indicating data exfiltration."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [exfiltration, upload, large_data]
+  mitre:
+    tactic: "TA0010"
+    technique: "Exfiltration Over C2 Channel"
+    technique_id: "T1041"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network_connection"
+      - field: metadata.bytes_sent
+        operator: gt
+        value: "104857600"
+  threshold:
+    count: 1
+    window_seconds: 600
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1041/"
+    - "https://attack.mitre.org/techniques/T1048/"
+  false_positive: "Legitimate cloud backups, file sharing, software updates, video conferencing"
+  actions:
+    - "Alert SOC team"
+    - "Review destination IP reputation"
+    - "Inspect traffic content if possible"
+    - "Consider blocking destination"
+
+- id: exfil_dns
+  name: "DNS Exfiltration"
+  description: "Unusually high volume of DNS queries from a single host, potentially indicating data exfiltration via DNS tunneling."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [exfiltration, dns, tunneling]
+  mitre:
+    tactic: "TA0010"
+    technique: "Exfiltration Over Alternative Protocol"
+    technique_id: "T1048"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "dns_query"
+      - field: metadata.query_type
+        operator: in_list
+        value: ["A", "AAAA", "TXT", "CNAME", "MX"]
+  threshold:
+    count: 500
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1048/003/"
+    - "https://attack.mitre.org/techniques/T1071/004/"
+  false_positive: "DNS-intensive applications, CDN-heavy workloads, recursive DNS servers"
+  actions:
+    - "Alert SOC team"
+    - "Analyze DNS query patterns"
+    - "Check for unusually long domain names (base64 encoded data)"
+    - "Block suspicious DNS servers"
+
+- id: exfil_cloud_storage
+  name: "Cloud Storage Upload"
+  description: "Data upload to known cloud storage provider domains detected. May indicate unauthorized data exfiltration."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [exfiltration, cloud, storage]
+  mitre:
+    tactic: "TA0010"
+    technique: "Exfiltration to Cloud Storage"
+    technique_id: "T1567"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network_connection"
+      - field: metadata.destination_domain
+        operator: regex
+        value: "(?i)(dropbox\\.com|drive\\.google\\.com|onedrive\\.live\\.com|mega\\.nz|sendspace\\.com|mediafire\\.com|filestack\\.com|anonfiles\\.com|transfer\\.sh|file\\.io|gofile\\.io|0x0\\.st)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1567/"
+    - "https://attack.mitre.org/techniques/T1567/002/"
+  false_positive: "Authorized cloud storage usage, SaaS applications, collaboration tools"
+  actions:
+    - "Alert SOC team"
+    - "Review volume of data transferred"
+    - "Verify if cloud storage usage is authorized"
+
+- id: exfil_encoded_transfer
+  name: "Encoded Data Transfer"
+  description: "Network transfer containing base64 or hex encoded data patterns, potentially indicating data encoding before exfiltration."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [exfiltration, encoding, base64]
+  mitre:
+    tactic: "TA0010"
+    technique: "Exfiltration Over C2 Channel"
+    technique_id: "T1041"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(base64\\s+(--decode|-d)\\s+|xxd\\s+-r|certutil\\s+-decode|powershell.*\\[Convert\\]::FromBase64String|openssl\\s+enc\\s+-d)"
+  threshold:
+    count: 3
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1041/"
+  false_positive: "Legitimate file transfer tools using encoding, CI/CD pipelines"
+  actions:
+    - "Alert SOC team"
+    - "Investigate data being decoded"
+    - "Check network connections from host"
+
+- id: exfil_traffic_spike
+  name: "Unusual Outbound Traffic"
+  description: "Significant outbound traffic spike from a host exceeding normal baseline, potentially indicating data exfiltration or C2 communication."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [exfiltration, network, anomaly]
+  mitre:
+    tactic: "TA0010"
+    technique: "Exfiltration Over C2 Channel"
+    technique_id: "T1041"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network_anomaly"
+      - field: metadata.anomaly_type
+        operator: equals
+        value: "outbound_volume_spike"
+  threshold:
+    count: 1
+    window_seconds: 600
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1041/"
+    - "https://attack.mitre.org/techniques/T1048/"
+  false_positive: "Backup jobs, large file transfers, video streaming, software updates"
+  actions:
+    - "Alert SOC team"
+    - "Review traffic destination and content"
+    - "Compare to historical baseline"

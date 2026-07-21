@@ -1,0 +1,163 @@
+- id: firewall_port_scan
+  name: "Port Scan Detected"
+  description: "More than 20 different destination ports probed from the same source IP within 1 minute, indicating port scanning activity."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [firewall, scanning, reconnaissance]
+  mitre:
+    tactic: "TA0043"
+    technique: "Reconnaissance"
+    technique_id: "T1595"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network"
+      - field: metadata.action
+        operator: in_list
+        value: ["blocked", "drop", "deny", "reject"]
+  threshold:
+    count: 20
+    window_seconds: 60
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1595/001/"
+  false_positive: "Nessus vulnerability scanning, authorized penetration testing, network discovery tools"
+  actions:
+    - "Alert SOC team"
+    - "Block scanning IP temporarily"
+    - "Verify scanning source is authorized"
+
+- id: firewall_dos_attempt
+  name: "DoS Attempt Detected"
+  description: "More than 100 connections from the same source IP within 1 minute, indicating a Denial of Service attack attempt."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [firewall, dos, denial_of_service]
+  mitre:
+    tactic: "TA0040"
+    technique: "Network Denial of Service"
+    technique_id: "T1498"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network"
+      - field: metadata.protocol
+        operator: in_list
+        value: ["tcp", "udp", "icmp"]
+  threshold:
+    count: 100
+    window_seconds: 60
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1498/"
+    - "https://attack.mitre.org/techniques/T1498/001/"
+  false_positive: "Load testing with authorization, legitimate high-traffic services, CDN traffic"
+  actions:
+    - "Block attacking IP immediately"
+    - "Alert SOC team"
+    - "Enable rate limiting"
+    - "Contact upstream provider if distributed"
+
+- id: firewall_blocked_c2
+  name: "Blocked C2 Connection"
+  description: "Connection to a known Command and Control port was blocked by firewall rules, indicating potential malware communication attempt."
+  severity: critical
+  type: threshold
+  enabled: true
+  tags: [firewall, c2, command_and_control]
+  mitre:
+    tactic: "TA0011"
+    technique: "Command and Control"
+    technique_id: "T1071"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network"
+      - field: metadata.action
+        operator: in_list
+        value: ["blocked", "drop", "deny", "reject"]
+      - field: metadata.destination_port
+        operator: in_list
+        value: ["443", "8443", "8080", "4443", "1337", "6667", "6697", "9999", "5555", "4444", "1234", "8888", "7777", "31337"]
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1071/"
+  false_positive: "Legitimate services using common ports, blocked external service connections"
+  actions:
+    - "Alert SOC team immediately"
+    - "Investigate source host for compromise"
+    - "Review C2 threat intelligence"
+    - "Ensure firewall rule is active"
+
+- id: firewall_rule_change
+  name: "Firewall Rule Change"
+  description: "Firewall configuration was modified. Unauthorized changes may weaken network security posture."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [firewall, configuration, change_management]
+  mitre:
+    tactic: "TA0005"
+    technique: "Impair Defenses"
+    technique_id: "T1562"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "system"
+      - field: metadata.event_category
+        operator: regex
+        value: "(?i)(firewall_rule_change|iptables_update|nftables_change|windows_firewall_change|gpo_firewall)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1562/004/"
+  false_positive: "Authorized change management, GPO updates, software installation"
+  actions:
+    - "Alert SOC team"
+    - "Verify change is authorized"
+    - "Review change documentation"
+
+- id: firewall_geo_blocked
+  name: "Geo-blocked Access"
+  description: "Connection from a geographically blocked country was attempted and blocked by firewall policy."
+  severity: low
+  type: threshold
+  enabled: true
+  tags: [firewall, geo, blocked_country]
+  mitre:
+    tactic: "TA0001"
+    technique: "Initial Access"
+    technique_id: "T1133"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "network"
+      - field: metadata.action
+        operator: in_list
+        value: ["blocked", "drop", "deny"]
+      - field: metadata.geo_block
+        operator: equals
+        value: "true"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: source_ip
+  references:
+    - "https://attack.mitre.org/techniques/T1133/"
+  false_positive: "Traveling employees, VPN users connecting from foreign countries"
+  actions:
+    - "Log for audit"
+    - "Check if source IP is from known VPN provider"
+    - "Review geo-blocking policy effectiveness"

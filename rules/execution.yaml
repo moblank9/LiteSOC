@@ -1,0 +1,170 @@
+- id: execution_suspicious_powershell
+  name: "Suspicious PowerShell Execution"
+  description: "PowerShell executed with encoded commands, download cradles, or execution policy bypass flags, commonly used by attackers."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [execution, powershell, suspicious, windows]
+  mitre:
+    tactic: "TA0002"
+    technique: "Command and Scripting Interpreter"
+    technique_id: "T1059/001"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_name
+        operator: regex
+        value: "(?i)(powershell|pwsh)"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(-enc\\s+|-encodedcommand\\s+|-e\\s+[A-Za-z0-9+/=]{20,}|bypass|noprofile|windowstyle\\s+hidden|noninteractive|invoke-expression|iex\\s|invoke-webrequest.*\\|.*iex|downloadstring|downloadfile|start-bitstransfer|certutil.*-urlcache|bitsadmin.*/transfer|invoke-restmethod|new-object\\s+net\\.webclient)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1059/001/"
+  false_positive: "SCCM task sequences, legitimate admin scripts, Chocolatey installations"
+  actions:
+    - "Alert SOC team"
+    - "Review full command line"
+    - "Check parent process"
+    - "Investigate network connections from host"
+
+- id: execution_script_host
+  name: "Script Host Execution"
+  description: "cscript or wscript executed with suspicious arguments. Script hosts are commonly abused for malware execution."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [execution, wscript, cscript, windows]
+  mitre:
+    tactic: "TA0002"
+    technique: "Command and Scripting Interpreter"
+    technique_id: "T1059"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_name
+        operator: regex
+        value: "(?i)(cscript|wscript|mshta)"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(//b\\s|//e:|//nologo|http:|https:|\\\\\\\\|\\.vbs|\\.js|\\.wsf|\\.hta)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1059/005/"
+    - "https://attack.mitre.org/techniques/T1059/007/"
+  false_positive: "Legitimate VBS/JS scripts in sysadmin workflows, logon scripts"
+  actions:
+    - "Review script content"
+    - "Check script source location"
+    - "Investigate parent process"
+
+- id: execution_lolbin
+  name: "LOLBin Abuse"
+  description: "Known living-off-the-land binary used for execution. Attackers abuse legitimate Windows binaries to evade detection."
+  severity: high
+  type: threshold
+  enabled: true
+  tags: [execution, lolbin, living_off_the_land, windows]
+  mitre:
+    tactic: "TA0002"
+    technique: "Signed Binary Proxy Execution"
+    technique_id: "T1218"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_name
+        operator: regex
+        value: "(?i)(mshta\\.exe|regsvr32\\.exe|installutil\\.exe|msbuild\\.exe|regasm\\.exe|regsvcs\\.exe|bash\\.exe|bitsadmin\\.exe|certutil\\.exe|cmstp\\.exe|control\\.exe|csc\\.exe|dfsvc\\.exe|diskshadow\\.esentutl\\.exe|explorer\\.exe|fltMC\\.exe|forfiles\\.exe|ftp\\.exe|hh\\.exe|ieexec\\.exe|infdefaultinstall\\.exe|makecab\\.exe|mavinject\\.exe|mmc\\.exe|msconfig\\.exe|msdt\\.exe|msiexec\\.exe|netsh\\.exe|odbcconf\\.exe|pcalua\\.exe|pnputil\\.exe|presentationhost\\.exe|printbrmgr\\.exe|proquota\\.exe|rasautou\\.exe|rasdial\\.exe|regedit\\.exe|replace\\.exe|rpcping\\.exe|rundll32\\.exe|runonce\\.exe|sc\\.exe|schtasks\\.exe|scriptrunner\\.exe|setupapi\\.exe|shdocvw\\.exe|shell32\\.exe|slui\\.exe|sqldumper\\.exe|stordiag\\.exe|subst\\.exe|verclsid\\.exe|wermgr\\.exe|winrm\\.exe|wscript\\.exe|wsreset\\.exe|wsl\\.exe|wuauclt\\.exe|xwizard\\.exe)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1218/"
+    - "https://lolbas-project.github.io/"
+  false_positive: "Legitimate use of system binaries, software installation, system maintenance"
+  actions:
+    - "Review full command line arguments"
+    - "Check for network connections"
+    - "Investigate parent process and user context"
+
+- id: execution_macro
+  name: "Office Macro Execution"
+  description: "Microsoft Office application spawned a child process, indicating macro execution. Macros are commonly used for initial access."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [execution, macro, office, word, excel]
+  mitre:
+    tactic: "TA0002"
+    technique: "Native API"
+    technique_id: "T1129"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.parent_process_name
+        operator: regex
+        value: "(?i)(winword\\.exe|excel\\.exe|powerpnt\\.exe|msaccess\\.exe|mspub\\.exe|visio\\.exe|outlook\\.exe)"
+      - field: metadata.process_name
+        operator: regex
+        value: "(?i)(cmd\\.exe|powershell|pwsh|wscript|cscript|mshta|rundll32|regsvr32|certutil|bitsadmin)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1059/"
+  false_positive: "Legitimate Office automation, OLE object embedding, DDE links"
+  actions:
+    - "Alert SOC team"
+    - "Review Office document origin"
+    - "Check for phishing indicators"
+    - "Block document if malicious"
+
+- id: execution_untrusted_script
+  name: "Untrusted Script Execution"
+  description: "Script execution from temporary or unusual directory, potentially indicating execution of downloaded or staged payload."
+  severity: medium
+  type: threshold
+  enabled: true
+  tags: [execution, script, temp, suspicious_path]
+  mitre:
+    tactic: "TA0002"
+    technique: "Command and Scripting Interpreter"
+    technique_id: "T1059"
+  conditions:
+    all:
+      - field: event_type
+        operator: equals
+        value: "process_creation"
+      - field: metadata.process_name
+        operator: regex
+        value: "(?i)(python|python3|perl|ruby|php|node|java)"
+      - field: metadata.process_command_line
+        operator: regex
+        value: "(?i)(/tmp/|/var/tmp/|C:\\\\Windows\\\\Temp|C:\\\\Users\\\\.*\\\\AppData\\\\Local\\\\Temp|\\\\AppData\\\\Local\\\\Temp)"
+  threshold:
+    count: 1
+    window_seconds: 300
+    group_by: hostname
+  references:
+    - "https://attack.mitre.org/techniques/T1059/"
+  false_positive: "Developer testing in temp directories, portable application execution"
+  actions:
+    - "Review script content and source"
+    - "Check for network connections from host"
+    - "Investigate parent process"
