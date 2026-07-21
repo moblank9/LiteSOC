@@ -1,0 +1,50 @@
+server:
+  url: "http://localhost:8000"
+  api_key: ""
+  verify_ssl: true
+
+agent:
+  heartbeat_interval: 30
+  log_scan_interval: 10
+  metrics_interval: 15
+
+log_sources:
+  - name: "security"
+    channel: "Security"
+    enabled: true
+  - name: "system"
+    channel: "System"
+    enabled: true
+  - name: "application"
+    channel: "Application"
+    enabled: true
+  - name: "powershell"
+    channel: "Microsoft-Windows-PowerShell/Operational"
+    enabled: true
+  - name: "sysmon"
+    channel: "Microsoft-Windows-Sysmon/Operational"
+    enabled: false
+
+monitoring:
+  monitor_processes: true
+  monitor_services: true
+  monitor_registry: true
+  monitor_network: true
+  monitor_usb: true
+  monitor_powershell: true
+  monitor_scheduled_tasks: true
+
+alerts:
+  cpu_threshold: 90
+  ram_threshold: 90
+  disk_threshold: 95
+  suspicious_event_ids:
+    - 4688
+    - 4720
+    - 4732
+    - 4697
+    - 4698
+    - 1102
+    - 4719
+    - 4663
+    - 4656

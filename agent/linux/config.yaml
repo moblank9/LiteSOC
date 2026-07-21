@@ -1,0 +1,56 @@
+server:
+  url: "http://localhost:8000"
+  api_key: ""
+  verify_ssl: true
+
+agent:
+  heartbeat_interval: 30  # seconds
+  log_scan_interval: 10   # seconds
+  metrics_interval: 15    # seconds
+  
+log_sources:
+  - name: "auth"
+    path: "/var/log/auth.log"
+    parser: "linux_auth"
+    enabled: true
+  - name: "syslog"
+    path: "/var/log/syslog"
+    parser: "syslog"
+    enabled: true
+  - name: "kern"
+    path: "/var/log/kern.log"
+    parser: "syslog"
+    enabled: false
+  - name: "dmesg"
+    path: "/var/log/dmesg"
+    parser: "syslog"
+    enabled: false
+
+monitoring:
+  process_whitelist:
+    - "systemd"
+    - "sshd"
+    - "nginx"
+    - "apache2"
+    - "postgres"
+    - "redis-server"
+    - "celery"
+    - "python"
+    - "node"
+    - "bash"
+    - "cron"
+  suspicious_processes:
+    - "nc"
+    - "ncat"
+    - "socat"
+    - "cryptominer"
+    - "xmrig"
+    - "kworkerds"
+  monitor_usb: true
+  monitor_network_connections: true
+  monitor_new_files: false
+  
+alerts:
+  cpu_threshold: 90
+  ram_threshold: 90
+  disk_threshold: 95
